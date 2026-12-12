@@ -1,0 +1,23 @@
+# Entorno virtual y cache de Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Variables de entorno y credenciales privadas
+.env
+.env.local
+
+# Logs y salidas generadas
+logs/*.log
+output/*.txt
+output/*.csv
+output/*.json
+output/*.png
+
+# Archivos del sistema y editores
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
