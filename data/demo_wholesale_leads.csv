@@ -1,0 +1,9 @@
+id,first_name,last_name,business_name,business_type,phone,email,barrio,cuit,social_or_address,created_at
+WL-261128-A1B2,Lucia,Mendez,Cafe Bruma,Cafetería de especialidad,1155550101,lucia@cafebruma.ejemplo.com,Palermo,30-00000101-1,@cafebruma.ba,2026-11-28T13:15:00Z
+WL-261129-C3D4,Martin,Gomez,Tostadores del Norte,Cafetería de especialidad,1155550102,martin@tostadoresnorte.ejemplo.com,Belgrano,30-00000102-2,Av. Cabildo 2400,2026-11-29T16:40:00Z
+WL-261201-E5F6,Carla,Rojas,Almacen Don Julio,Panadería / Almacén gourmet,1155550103,carla@almacendonjulio.ejemplo.com,Caballito,30-00000103-3,@almacendonjulio,2026-12-01T11:20:00Z
+WL-261202-G7H8,Diego,Peralta,Barrio Sur Resto,Bar / Restó,1155550104,diego@barriosur.ejemplo.com,San Telmo / Centro,30-00000104-4,Defensa 820,2026-12-02T19:05:00Z
+WL-261204-J9K1,Sofia,Navarro,Verde Fresco Market,Tienda de congelados / Dietética,1155550105,sofia@verdefresco.ejemplo.com,Villa Crespo,30-00000105-5,@verdefrescomarket,2026-12-04T14:30:00Z
+WL-261206-L2M3,Federico,Sosa,Estudio Norte Eventos,Oficina / Catering / Eventos,1155550106,fede@estudionorte.ejemplo.com,Recoleta,30-00000106-6,Juncal 1950,2026-12-06T10:10:00Z
+WL-261208-N4P5,Valentina,Cruz,Nube Cafe,Cafetería de especialidad,1155550107,valen@nubecafe.ejemplo.com,Colegiales,30-00000107-7,@nubecafe.ok,2026-12-08T15:50:00Z
+WL-261210-Q6R7,Tomas,Herrera,La Esquina Gourmet,Panadería / Almacén gourmet,1155550108,tomas@laesquinagourmet.ejemplo.com,Villa Urquiza,30-00000108-8,Triunvirato 4120,2026-12-10T12:25:00Z
