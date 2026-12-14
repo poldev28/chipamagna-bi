@@ -1,0 +1,125 @@
+"""Calculos de indicadores de negocio, ventas y produccion."""
+
+import pandas as pd
+
+from chipamagna.config import CATALOGO_PACKS, ESTADOS_PEDIDO
+
+
+def filtrar_pedidos_pagos(df_orders):
+    """Devuelve solo los pedidos confirmados como pagos."""
+    if df_orders.empty:
+        return df_orders.copy()
+    return df_orders[df_orders["status"] == "paid"].copy()
+
+
+def expandir_items(df_orders):
+    """Desglosa la lista de items de cada pedido en un DataFrame plano."""
+    columnas = [
+        "order_id",
+        "order_type",
+        "status",
+        "format",
+        "owner_notified",
+        "pack_id",
+        "pack_nombre",
+        "cantidad",
+        "precio_unitario_ars",
+        "subtotal_ars",
+        "unidades_chipa",
+        "peso_unitario_kg",
+        "kg_totales",
+    ]
+    filas = []
+
+    for _, pedido in df_orders.iterrows():
+        notificado = pd.notna(pedido["owner_notified_at"])
+        for item in pedido["items"]:
+            pack_id = str(item.get("id", "")).strip()
+            ref_catalogo = CATALOGO_PACKS.get(pack_id, {})
+            cantidad = int(item.get("qty", 0))
+            peso_unit = float(ref_catalogo.get("peso_kg", 0.0))
+            nombre = ref_catalogo.get("nombre") or item.get("name", pack_id)
+
+            filas.append(
+                {
+                    "order_id": pedido["id"],
+                    "order_type": pedido["order_type"],
+                    "status": pedido["status"],
+                    "format": pedido["format"],
+                    "owner_notified": notificado,
+                    "pack_id": pack_id,
+                    "pack_nombre": nombre,
+                    "cantidad": cantidad,
+                    "precio_unitario_ars": int(item.get("unit_price", 0)),
+                    "subtotal_ars": int(item.get("subtotal", 0)),
+                    "unidades_chipa": int(item.get("yield_units", 0)),
+                    "peso_unitario_kg": peso_unit,
+                    "kg_totales": round(cantidad * peso_unit, 2),
+                }
+            )
+
+    return pd.DataFrame(filas, columns=columnas)
+
+
+def _calcular_promedio(total, cantidad):
+    """Calcula un promedio evitando division por cero."""
+    if cantidad == 0:
+        return 0.0
+    return round(total / cantidad, 2)
+
+
+def calcular_kpis_generales(df_orders, df_leads):
+    """Calcula los indicadores principales de ventas, pagos y volumen."""
+    total_pedidos = len(df_orders)
+    df_pagos = filtrar_pedidos_pagos(df_orders)
+    pedidos_pagos = len(df_pagos)
+
+    estados_conteo = {
+        estado: int((df_orders["status"] == estado).sum())
+        for estado in ESTADOS_PEDIDO
+    }
+
+    pedidos_pendientes = (
+        estados_conteo["pending"] + estados_conteo["pending_payment"]
+    )
+    tasa_conversion = _calcular_promedio(pedidos_pagos * 100, total_pedidos)
+
+    df_retail = df_pagos[df_pagos["order_type"] == "retail"]
+    df_mayorista = df_pagos[df_pagos["order_type"] == "wholesale"]
+
+    facturacion_total = int(df_pagos["total_ars"].sum())
+    facturacion_retail = int(df_retail["total_ars"].sum())
+    facturacion_mayorista = int(df_mayorista["total_ars"].sum())
+
+    df_items_pagos = expandir_items(df_pagos)
+    total_kilos = round(float(df_items_pagos["kg_totales"].sum()), 2)
+    total_unidades = int(df_pagos["total_units"].sum())
+
+    pendientes_notificar = int(df_pagos["owner_notified_at"].isna().sum())
+
+    return {
+        "total_pedidos": total_pedidos,
+        "pedidos_pagos": pedidos_pagos,
+        "pedidos_pendientes": pedidos_pendientes,
+        "pedidos_rechazados": estados_conteo["rejected"],
+        "tasa_conversion_pago_pct": tasa_conversion,
+        "facturacion_total_ars": facturacion_total,
+        "facturacion_retail_ars": facturacion_retail,
+        "facturacion_mayorista_ars": facturacion_mayorista,
+        "ticket_promedio_ars": _calcular_promedio(
+            facturacion_total, pedidos_pagos
+        ),
+        "ticket_promedio_retail_ars": _calcular_promedio(
+            facturacion_retail, len(df_retail)
+        ),
+        "ticket_promedio_mayorista_ars": _calcular_promedio(
+            facturacion_mayorista, len(df_mayorista)
+        ),
+        "pedidos_pagos_retail": len(df_retail),
+        "pedidos_pagos_mayorista": len(df_mayorista),
+        "total_kilos_vendidos": total_kilos,
+        "total_unidades_chipa": total_unidades,
+        "pedidos_pendientes_notificar": pendientes_notificar,
+        "total_leads_mayoristas": len(df_leads),
+        "estados_conteo": estados_conteo,
+    }
