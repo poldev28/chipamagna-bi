@@ -205,3 +205,124 @@ def generar_plan_produccion(df_orders, solo_pendientes=True):
     plan["kg_masa_necesarios"] = plan["kg_masa_necesarios"].round(2)
     return plan[columnas]
 
+
+def analizar_barrios(df_orders):
+    """Resume pedidos pagos y facturacion por barrio de CABA y retiros."""
+    columnas = [
+        "zona",
+        "pedidos",
+        "envios",
+        "retiros",
+        "facturacion_ars",
+        "ticket_promedio_ars",
+    ]
+    df_pagos = filtrar_pedidos_pagos(df_orders)
+    if df_pagos.empty:
+        return pd.DataFrame(columns=columnas)
+
+    df_pagos["zona"] = df_pagos.apply(
+        lambda fila: (
+            "Retiro en punto CABA"
+            if fila["delivery_mode"] == "retiro"
+            else (fila["barrio"] or "Sin barrio")
+        ),
+        axis=1,
+    )
+    df_pagos["es_envio"] = (df_pagos["delivery_mode"] == "envio").astype(int)
+    df_pagos["es_retiro"] = (df_pagos["delivery_mode"] == "retiro").astype(int)
+
+    resumen = (
+        df_pagos.groupby("zona", as_index=False)
+        .agg(
+            pedidos=("id", "count"),
+            envios=("es_envio", "sum"),
+            retiros=("es_retiro", "sum"),
+            facturacion_ars=("total_ars", "sum"),
+        )
+        .sort_values(
+            by=["facturacion_ars", "pedidos"], ascending=[False, False]
+        )
+        .reset_index(drop=True)
+    )
+    resumen["ticket_promedio_ars"] = (
+        resumen["facturacion_ars"] / resumen["pedidos"]
+    ).round(2)
+    return resumen[columnas]
+
+
+def analizar_embudo_mayorista(df_orders, df_leads):
+    """Cruza leads mayoristas con pedidos pagos por rubro comercial."""
+    columnas_rubro = [
+        "business_type",
+        "leads_registrados",
+        "leads_convertidos",
+        "tasa_conversion_pct",
+        "facturacion_ars",
+    ]
+    df_pagos = filtrar_pedidos_pagos(df_orders)
+    df_b2b = df_pagos[df_pagos["order_type"] == "wholesale"].copy()
+
+    # Conjunto de leads que concretaron al menos un pedido pago
+    leads_pagos = {
+        lead_id for lead_id in df_b2b["lead_id"] if isinstance(lead_id, str)
+        and lead_id.strip()
+    }
+
+    total_leads = len(df_leads)
+    if total_leads == 0:
+        resumen_vacio = {
+            "total_leads": 0,
+            "leads_convertidos": 0,
+            "tasa_conversion_b2b_pct": 0.0,
+            "pedidos_b2b_pagos": len(df_b2b),
+            "facturacion_b2b_ars": int(df_b2b["total_ars"].sum()),
+        }
+        return resumen_vacio, pd.DataFrame(columns=columnas_rubro)
+
+    leads_con_estado = df_leads.copy()
+    leads_con_estado["convertido"] = (
+        leads_con_estado["id"].isin(leads_pagos).astype(int)
+    )
+
+    fact_por_lead = (
+        df_b2b.groupby("lead_id", as_index=False)["total_ars"]
+        .sum()
+        .rename(columns={"lead_id": "id", "total_ars": "facturacion_ars"})
+    )
+    leads_con_estado = leads_con_estado.merge(
+        fact_por_lead, on="id", how="left"
+    )
+    leads_con_estado["facturacion_ars"] = (
+        leads_con_estado["facturacion_ars"].fillna(0).astype(int)
+    )
+
+    por_rubro = (
+        leads_con_estado.groupby("business_type", as_index=False)
+        .agg(
+            leads_registrados=("id", "count"),
+            leads_convertidos=("convertido", "sum"),
+            facturacion_ars=("facturacion_ars", "sum"),
+        )
+        .sort_values(
+            by=["facturacion_ars", "leads_registrados"],
+            ascending=[False, False],
+        )
+        .reset_index(drop=True)
+    )
+    por_rubro["tasa_conversion_pct"] = (
+        por_rubro["leads_convertidos"] * 100 / por_rubro["leads_registrados"]
+    ).round(2)
+
+    convertidos_total = int(leads_con_estado["convertido"].sum())
+    resumen_b2b = {
+        "total_leads": total_leads,
+        "leads_convertidos": convertidos_total,
+        "tasa_conversion_b2b_pct": _calcular_promedio(
+            convertidos_total * 100, total_leads
+        ),
+        "pedidos_b2b_pagos": len(df_b2b),
+        "facturacion_b2b_ars": int(df_b2b["total_ars"].sum()),
+    }
+    return resumen_b2b, por_rubro[columnas_rubro]
+
+
