@@ -123,3 +123,85 @@ def calcular_kpis_generales(df_orders, df_leads):
         "total_leads_mayoristas": len(df_leads),
         "estados_conteo": estados_conteo,
     }
+
+
+def analizar_productos(df_orders):
+    """Genera el ranking de packs por facturacion, cantidad y kilos."""
+    columnas = [
+        "pack_id",
+        "pack_nombre",
+        "canal",
+        "pedidos_incluidos",
+        "packs_vendidos",
+        "kg_totales",
+        "unidades_chipa",
+        "facturacion_ars",
+        "participacion_pct",
+    ]
+    df_items = expandir_items(filtrar_pedidos_pagos(df_orders))
+    if df_items.empty:
+        return pd.DataFrame(columns=columnas)
+
+    resumen = (
+        df_items.groupby(
+            ["pack_id", "pack_nombre", "order_type"], as_index=False
+        )
+        .agg(
+            pedidos_incluidos=("order_id", "nunique"),
+            packs_vendidos=("cantidad", "sum"),
+            kg_totales=("kg_totales", "sum"),
+            unidades_chipa=("unidades_chipa", "sum"),
+            facturacion_ars=("subtotal_ars", "sum"),
+        )
+        .rename(columns={"order_type": "canal"})
+    )
+
+    total_facturado = resumen["facturacion_ars"].sum()
+    if total_facturado > 0:
+        resumen["participacion_pct"] = (
+            resumen["facturacion_ars"] * 100 / total_facturado
+        ).round(2)
+    else:
+        resumen["participacion_pct"] = 0.0
+
+    resumen["kg_totales"] = resumen["kg_totales"].round(2)
+    resumen = resumen.sort_values(
+        by=["facturacion_ars", "kg_totales"], ascending=[False, False]
+    ).reset_index(drop=True)
+    return resumen[columnas]
+
+
+def generar_plan_produccion(df_orders, solo_pendientes=True):
+    """Calcula packs y kilos a elaborar agrupados por producto y formato."""
+    columnas = [
+        "format",
+        "pack_nombre",
+        "packs_a_preparar",
+        "kg_masa_necesarios",
+        "unidades_chipa",
+        "pedidos_asociados",
+    ]
+    df_pagos = filtrar_pedidos_pagos(df_orders)
+    if solo_pendientes and not df_pagos.empty:
+        df_pagos = df_pagos[df_pagos["owner_notified_at"].isna()].copy()
+
+    df_items = expandir_items(df_pagos)
+    if df_items.empty:
+        return pd.DataFrame(columns=columnas)
+
+    plan = (
+        df_items.groupby(["format", "pack_nombre"], as_index=False)
+        .agg(
+            packs_a_preparar=("cantidad", "sum"),
+            kg_masa_necesarios=("kg_totales", "sum"),
+            unidades_chipa=("unidades_chipa", "sum"),
+            pedidos_asociados=("order_id", "nunique"),
+        )
+        .sort_values(
+            by=["format", "kg_masa_necesarios"], ascending=[True, False]
+        )
+        .reset_index(drop=True)
+    )
+    plan["kg_masa_necesarios"] = plan["kg_masa_necesarios"].round(2)
+    return plan[columnas]
+
